@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Firefox Bookmark Dead Link &amp; Duplicate Checker</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    max-width: 1020px;
+    margin: 28px auto;
+    padding: 0 18px 60px;
+    color: #222;
+    background: #f5f7fa;
+    line-height: 1.5;
+  }
+  .header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 6px;
+  }
+  h1 { font-size: 1.45rem; margin: 0; }
+  .lang-switch {
+    display: inline-flex;
+    border: 1px solid #ccd2da;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #fff;
+    flex-shrink: 0;
+  }
+  .lang-switch button {
+    background: #fff;
+    color: #444;
+    border: none;
+    border-radius: 0;
+    padding: 6px 12px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .lang-switch button.active {
+    background: #0060df;
+    color: #fff;
+  }
+  .lang-switch button:hover:not(.active) {
+    background: #f0f3f7;
+  }
+
+  p.lead { color: #555; font-size: 0.92rem; margin: 0 0 18px; }
+
+  .card {
+    background: #fff;
+    border: 1px solid #dce1e7;
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin-bottom: 18px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+  }
+
+  .dropzone {
+    border: 2px dashed #8ab4f8;
+    background: #f8fbff;
+    border-radius: 8px;
+    padding: 18px;
+    text-align: center;
+    transition: background 0.15s, border-color 0.15s;
+    margin-bottom: 14px;
+  }
+  .dropzone.dragover {
+    background: #e8f0fe;
+    border-color: #0060df;
+  }
+  .dropzone p { margin: 6px 0 0; font-size: 0.85rem; color: #555; }
+
+  .controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .filter-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 12px 0;
+    border-top: 1px solid #eef1f4;
+  }
+  .filter-bar input[type="text"] {
+    flex: 1;
+    min-width: 220px;
+    padding: 7px 11px;
+    border: 1px solid #ccd2da;
+    border-radius: 6px;
+    font-size: 0.88rem;
+  }
+  .filter-bar input[type="text"]:focus {
+    outline: none;
+    border-color: #0060df;
+    box-shadow: 0 0 0 2px rgba(0, 96, 223, 0.15);
+  }
+  .filter-bar select {
+    padding: 7px 10px;
+    border: 1px solid #ccd2da;
+    border-radius: 6px;
+    font-size: 0.88rem;
+    background: #fff;
+  }
+  .filter-count {
+    font-size: 0.84rem;
+    color: #555;
+    margin-left: auto;
+  }
+
+  .bulk-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding-top: 12px;
+    border-top: 1px solid #eef1f4;
+  }
+
+  button.btn {
+    background: #0060df;
+    color: #fff;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.88rem;
+    font-weight: 500;
+  }
+  button.btn:hover:not(:disabled) { background: #0250b8; }
+  button.btn:disabled { background: #b5bac2; cursor: not-allowed; }
+  button.secondary { background: #e6e8ec; color: #222; }
+  button.secondary:hover:not(:disabled) { background: #d8dce2; }
+  button.outline-warn {
+    background: #fff;
+    color: #b56500;
+    border: 1px solid #e0a855;
+  }
+  button.outline-warn:hover:not(:disabled) { background: #fff8ed; }
+  button.success { background: #058b00; color: #fff; font-weight: bold; }
+  button.success:hover:not(:disabled) { background: #047000; }
+
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .stat {
+    background: #f8f9fb;
+    border: 1px solid #e3e7ec;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .stat .label { font-size: 0.78rem; color: #666; }
+  .stat .num { font-size: 1.25rem; font-weight: bold; margin-top: 2px; }
+  .num-err { color: #d70022; }
+  .num-dup { color: #b56500; }
+  .num-del { color: #058b00; }
+
+  .progress {
+    margin-top: 12px;
+    font-weight: bold;
+    color: #0060df;
+    font-size: 0.92rem;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+    font-size: 0.86rem;
+  }
+  th, td {
+    border: 1px solid #dde2e8;
+    padding: 8px 10px;
+    text-align: left;
+    word-break: break-all;
+  }
+  th { background: #f0f3f7; position: sticky; top: 0; }
+  .badge-err { color: #d70022; font-weight: bold; }
+  .badge-dup { color: #b56500; font-weight: bold; }
+  .badge-ok { color: #058b00; }
+  tr.marked-delete {
+    background-color: #fff2f4;
+    text-decoration: line-through;
+    color: #777;
+  }
+  .empty-row {
+    text-align: center;
+    color: #666;
+    padding: 20px;
+  }
+
+  details.guide {
+    background: #fff;
+    border: 1px solid #dce1e7;
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-top: 20px;
+  }
+  details.guide summary {
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 0.98rem;
+    color: #0060df;
+  }
+  details.guide .guide-body {
+    margin-top: 12px;
+    font-size: 0.88rem;
+    color: #333;
+  }
+  details.guide h3 {
+    font-size: 0.95rem;
+    margin: 14px 0 6px;
+    border-left: 3px solid #0060df;
+    padding-left: 8px;
+  }
+  details.guide ul, details.guide ol {
+    margin: 6px 0 10px 20px;
+  }
+  details.guide li { margin-bottom: 5px; }
+  .notice-box {
+    background: #fff9ec;
+    border: 1px solid #f0cf85;
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-top: 10px;
+    font-size: 0.85rem;
+  }
+</style>
+</head>
+<body>
+  <div class="header-row">
+    <h1 id="titleText">Firefox Bookmark Dead Link &amp; Duplicate Checker</h1>
+    <div class="lang-switch" role="group" aria-label="Language Switcher">
+      <button type="button" id="langEnBtn" class="active">English</button>
+      <button type="button" id="langJaBtn">日本語</button>
+    </div>
+  </div>
+  <p class="lead" id="leadText">
+    Load your exported Firefox <code>bookmarks.html</code> to detect duplicate URLs and unreachable links. All checks run 100% locally in your browser—no data is ever sent to external servers.
+  </p>
+
+  <div class="card">
+    <div class="dropzone" id="dropzone">
+      <div>
+        <input type="file" id="fileInput" accept=".html,.htm">
+      </div>
+      <p id="dropzoneHint">Or drag &amp; drop your <strong>bookmarks.html</strong> file here</p>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn" class="btn" disabled>Start Link Check</button>
+      <button id="stopBtn" class="btn secondary" disabled>Stop</button>
+      <label><input type="checkbox" id="appendTimestamp" checked> <span id="timestampLabel">Append timestamp to exported filenames (_YYYYMMDD_HHMMSS)</span></label>
+    </div>
+
+    <div class="filter-bar">
+      <input type="text" id="searchInput" placeholder="Search by title or URL (e.g., github, blog, news)..." disabled>
+      <select id="statusFilter" disabled>
+        <option value="issues" selected id="optIssues">Issues Only (Errors &amp; Duplicates)</option>
+        <option value="all" id="optAll">Show All</option>
+        <option value="error" id="optError">Connection Errors / Timeouts Only</option>
+        <option value="dup" id="optDup">Duplicate URLs Only (2nd+)</option>
+        <option value="selected" id="optSelected">Selected for Deletion Only</option>
+      </select>
+      <button id="clearSearchBtn" class="btn secondary" disabled>Clear Filter</button>
+      <span class="filter-count" id="filterCountText">Showing: 0 / 0</span>
+    </div>
+
+    <div class="bulk-actions">
+      <button id="selectErrBtn" class="btn secondary" disabled>Select All Errors</button>
+      <button id="selectDupBtn" class="btn secondary" disabled>Select All Duplicates (2nd+)</button>
+      <button id="clearSelBtn" class="btn secondary" disabled>Deselect All</button>
+      <button id="exportDeletedHtmlBtn" class="btn outline-warn" disabled>Export Deleted List (HTML / 0)</button>
+      <button id="exportDeletedCsvBtn" class="btn outline-warn" disabled>Export Deleted List (CSV / 0)</button>
+      <button id="exportCleanedBtn" class="btn success" disabled>Export Cleaned HTML (0 removed)</button>
+    </div>
+
+    <div class="summary">
+      <div class="stat">
+        <div class="label" id="lblTotal">Total URLs</div>
+        <div class="num" id="statTotal">0</div>
+      </div>
+      <div class="stat">
+        <div class="label" id="lblDup">Duplicates (2nd+)</div>
+        <div class="num num-dup" id="statDup">0</div>
+      </div>
+      <div class="stat">
+        <div class="label" id="lblErr">Errors / Timeouts</div>
+        <div class="num num-err" id="statErr">0</div>
+      </div>
+      <div class="stat">
+        <div class="label" id="lblDel">Selected to Delete</div>
+        <div class="num num-del" id="statDel">0</div>
+      </div>
+    </div>
+
+    <div class="progress" id="progressText">Select or drop bookmarks.html to begin</div>
+  </div>
+
+  <table id="resultTable" style="display:none;">
+    <thead>
+      <tr>
+        <th style="width:62px; text-align:center;" id="thDelete">Delete</th>
+        <th style="width:175px;" id="thStatus">Status</th>
+        <th style="width:240px;" id="thTitle">Title</th>
+        <th id="thUrl">URL (Click to open in new tab)</th>
+      </tr>
+    </thead>
+    <tbody id="resultBody"></tbody>
+  </table>
+
+  <details class="guide" open>
+    <summary id="guideSummary">Beginner's Guide: How to Backup, Clean &amp; Re-import into Firefox (Click to toggle)</summary>
+    <div class="guide-body" id="guideBody"></div>
+  </details>
+
+<script>
+  const I18N = {
+    en: {
+      pageTitle: 'Firefox Bookmark Dead Link & Duplicate Checker',
+      leadHtml: 'Load your exported Firefox <code>bookmarks.html</code> to detect duplicate URLs and unreachable links. All checks run 100% locally in your browser—no data is ever sent to external servers.',
+      dropzoneHtml: 'Or drag &amp; drop your <strong>bookmarks.html</strong> file here',
+      startBtn: 'Start Link Check',
+      stopBtn: 'Stop',
+      timestampLabel: 'Append timestamp to exported filenames (_YYYYMMDD_HHMMSS)',
+      searchPlaceholder: 'Search by title or URL (e.g., github, blog, news)...',
+      optIssues: 'Issues Only (Errors & Duplicates)',
+      optAll: 'Show All',
+      optError: 'Connection Errors / Timeouts Only',
+      optDup: 'Duplicate URLs Only (2nd+)',
+      optSelected: 'Selected for Deletion Only',
+      clearSearchBtn: 'Clear Filter',
+      showing: (vis, tot) => `Showing: ${vis} / ${tot}`,
+      selectErrBtn: 'Select All Errors',
+      selectDupBtn: 'Select All Duplicates (2nd+)',
+      clearSelBtn: 'Deselect All',
+      exportDeletedHtml: (n) => `Export Deleted List (HTML / ${n})`,
+      exportDeletedCsv: (n) => `Export Deleted List (CSV / ${n})`,
+      exportCleaned: (n) => `Export Cleaned HTML (${n} removed)`,
+      lblTotal: 'Total URLs',
+      lblDup: 'Duplicates (2nd+)',
+      lblErr: 'Errors / Timeouts',
+      lblDel: 'Selected to Delete',
+      progressInit: 'Select or drop bookmarks.html to begin',
+      progressLoaded: (tot, dup) => `Loaded: ${tot} URLs total (${dup} duplicate URLs found)`,
+      progressChecking: (done, tot) => `Checking: ${done} / ${tot} URLs`,
+      progressDone: (done) => `Completed: Checked ${done} URLs`,
+      thDelete: 'Delete',
+      thStatus: 'Status',
+      thTitle: 'Title',
+      thUrl: 'URL (Click to open in new tab)',
+      emptyRow: 'No matching bookmarks found (switch filter to "Show All" to search across every bookmark).',
+      untitled: '(Untitled)',
+      statusUnchecked: 'Unchecked',
+      statusDup: 'Duplicate URL',
+      statusOk: 'Reachable',
+      statusDupOk: 'Duplicate (Reachable)',
+      statusTimeout: 'Timeout',
+      statusConnErr: 'Connection Error',
+      statusDupSuffix: ' / Duplicate',
+      alertNoSelection: 'No bookmarks are currently selected for deletion.',
+      deletedDocTitle: 'Deleted Bookmarks List',
+      csvHeaders: ['Status', 'Title', 'URL'],
+      guideSummary: "Beginner's Guide: How to Backup, Clean & Re-import into Firefox (Click to toggle)",
+      guideHtml: `
+        <h3>1. Before You Start (Always Back Up First)</h3>
+        <ol>
+          <li>In Firefox, open <strong>Bookmarks</strong> &gt; <strong>Manage Bookmarks</strong> (<code>Ctrl+Shift+O</code> or <code>Cmd+Shift+O</code>).</li>
+          <li>Click <strong>Import and Backup</strong> &gt; <strong>Backup...</strong> to save a full <code>.json</code> backup file.</li>
+          <li>Click <strong>Import and Backup</strong> &gt; <strong>Export Bookmarks to HTML...</strong> and save <code>bookmarks.html</code>.</li>
+        </ol>
+
+        <h3>2. Review &amp; Export Cleaned Bookmarks</h3>
+        <ol>
+          <li>Load <code>bookmarks.html</code> into this page and click <strong>Start Link Check</strong>.</li>
+          <li>Use the search box or status filter to review detected items, and check <strong>Delete</strong> for bookmarks you want to remove.</li>
+          <li>Optionally click <strong>Export Deleted List (HTML / CSV)</strong> to keep a record of removed bookmarks.</li>
+          <li>Click <strong>Export Cleaned HTML</strong> to download your cleaned bookmark file.</li>
+        </ol>
+
+        <h3>3. How to Import Back into Firefox &amp; Restore Folders (Important)</h3>
+        <p>Firefox's HTML import appends bookmarks rather than replacing them, and places imported folders inside <strong>Bookmarks Menu</strong>. Follow these steps to replace cleanly:</p>
+        <ol>
+          <li><strong>Clear existing bookmark contents:</strong> In Firefox's <strong>Manage Bookmarks</strong> window, open <em>Bookmarks Menu</em>, <em>Bookmarks Toolbar</em>, and <em>Other Bookmarks</em> one by one, select all items inside each (<code>Ctrl+A</code> / <code>Cmd+A</code>), and delete them (keep the three main root folders themselves).</li>
+          <li><strong>Import cleaned HTML:</strong> Click <strong>Import and Backup</strong> &gt; <strong>Import Bookmarks from HTML...</strong> and select your exported cleaned HTML file.</li>
+          <li><strong>Move Toolbar &amp; Other Bookmarks back:</strong> Firefox places imported folders under <em>Bookmarks Menu</em>. Open the newly created <em>Bookmarks Toolbar</em> and <em>Other Bookmarks</em> subfolders inside <em>Bookmarks Menu</em>, select their contents, and drag them back into the main <strong>Bookmarks Toolbar</strong> and <strong>Other Bookmarks</strong> sections on the left sidebar.</li>
+          <li><strong>Remove empty placeholder folders:</strong> Delete the now-empty <em>Bookmarks Toolbar</em> and <em>Other Bookmarks</em> subfolders inside <em>Bookmarks Menu</em>, and adjust folder ordering if needed.</li>
+        </ol>
+
+        <div class="notice-box">
+          <strong>Notes &amp; Limitations:</strong>
+          <ul>
+            <li>Sites with strict bot protection, temporary downtime, or slow responses may be flagged as <em>Connection Error</em> or <em>Timeout</em> even if they still exist. Click the URL to verify before deleting.</li>
+            <li>Due to browser CORS security restrictions, individual <code>404 Not Found</code> pages on active domains cannot be distinguished from working pages automatically.</li>
+          </ul>
+        </div>
+      `
+    },
+    ja: {
+      pageTitle: 'Firefox ブックマーク リンク切れ・重複チェッカー',
+      leadHtml: 'Firefoxから書き出した <code>bookmarks.html</code> を読み込み、重複URLと接続できないリンクを洗い出して整理できます。通信はすべてお使いの端末内のみで完結します。',
+      dropzoneHtml: 'または、ここに <strong>bookmarks.html</strong> をドラッグ＆ドロップしてください',
+      startBtn: 'リンク切れチェック開始',
+      stopBtn: '停止',
+      timestampLabel: '出力ファイル名に年月日時分秒を追加（_YYYYMMDD_HHMMSS）',
+      searchPlaceholder: 'タイトルやURLで検索（例: github, blog, ニュース）...',
+      optIssues: 'エラー・重複のみ表示',
+      optAll: 'すべて表示',
+      optError: '接続エラー・タイムアウトのみ',
+      optDup: '重複URL（2件目以降）のみ',
+      optSelected: '削除選択中のみ',
+      clearSearchBtn: '検索クリア',
+      showing: (vis, tot) => `表示中: ${vis} / ${tot} 件`,
+      selectErrBtn: '接続エラーを全選択',
+      selectDupBtn: '重複URL（2件目以降）を全選択',
+      clearSelBtn: '選択解除',
+      exportDeletedHtml: (n) => `削除リスト書き出し（HTML / ${n}件）`,
+      exportDeletedCsv: (n) => `削除リスト書き出し（CSV / ${n}件）`,
+      exportCleaned: (n) => `削除を反映したHTMLを書き出す（${n}件削除）`,
+      lblTotal: '検出URL数',
+      lblDup: '重複URL（2件目以降）',
+      lblErr: '接続エラー・タイムアウト',
+      lblDel: '削除選択中',
+      progressInit: 'bookmarks.html を選択またはドロップしてください',
+      progressLoaded: (tot, dup) => `読み込み完了：全 ${tot} 件（重複URL ${dup} 件を検出）`,
+      progressChecking: (done, tot) => `チェック中: ${done} / ${tot} 件`,
+      progressDone: (done) => `完了：全 ${done} 件のチェックが終了しました`,
+      thDelete: '削除',
+      thStatus: '状態',
+      thTitle: 'タイトル',
+      thUrl: 'URL（クリックして開けます）',
+      emptyRow: '条件に一致するブックマークがありません（表示フィルタを「すべて表示」に切り替えると全件検索できます）',
+      untitled: '(タイトルなし)',
+      statusUnchecked: '未チェック',
+      statusDup: '重複URL',
+      statusOk: '接続OK',
+      statusDupOk: '重複URL（接続OK）',
+      statusTimeout: 'タイムアウト',
+      statusConnErr: '接続エラー/消滅',
+      statusDupSuffix: ' / 重複',
+      alertNoSelection: '削除にチェックが入っている項目がありません。',
+      deletedDocTitle: '削除対象ブックマーク一覧',
+      csvHeaders: ['状態', 'タイトル', 'URL'],
+      guideSummary: '初心者向け使い方ガイド・Firefoxへの反映手順・注意点（クリックで開閉）',
+      guideHtml: `
+        <h3>1. 事前準備（必ずバックアップを取ってください）</h3>
+        <ol>
+          <li>Firefoxで「ブックマーク」＞「ブックマークを管理」を開きます。</li>
+          <li>上部の「インポートとバックアップ」＞「バックアップ…」から復元用の <code>.json</code> ファイルを保存します。</li>
+          <li>もう一度「インポートとバックアップ」＞「HTMLとしてエクスポート…」を選び、<code>bookmarks.html</code> を保存します。</li>
+        </ol>
+
+        <h3>2. 整理と書き出し</h3>
+        <ol>
+          <li><code>bookmarks.html</code> をこの画面に読み込み、「リンク切れチェック開始」を押します。</li>
+          <li>検索ボックスや状態フィルタ（「すべて表示」「削除選択中のみ」など）を使って確認しながら、削除したい項目の「削除」にチェックを入れます。</li>
+          <li>必要に応じて「削除リスト書き出し（HTML / CSV）」で消す項目の控えを保存します。</li>
+          <li>「削除を反映したHTMLを書き出す」を押すと、整理済みのHTMLファイルが保存されます（デフォルトで <code>_YYYYMMDD_HHMMSS</code> が付与されます）。</li>
+        </ol>
+
+        <h3>3. Firefoxへの反映方法とフォルダ移動手順（重要）</h3>
+        <p>HTMLインポートは既存のブックマークに追記され、また仕様上、取り込んだ内容が一旦「ブックマークメニュー」の中にまとめて展開されます。以下の手順で入れ替えとフォルダ移動を行ってください。</p>
+        <ol>
+          <li><strong>既存の中身を空にする：</strong>Firefoxの「ブックマークを管理」を開き、「ブックマークメニュー」「ブックマークツールバー」「他のブックマーク」の中身をそれぞれ選択して削除します（※大元のフォルダ自体は残します）。</li>
+          <li><strong>整理済みHTMLをインポートする：</strong>「インポートとバックアップ」＞「HTMLからインポート…」から、書き出した整理済みHTMLファイルを読み込みます。</li>
+          <li><strong>ツールバーや「他のブックマーク」のフォルダを元の場所へ戻す：</strong>Firefoxの仕様により、インポート直後は「ブックマークメニュー」の中に「ブックマークツールバー」や「他のブックマーク」という名前のフォルダが作られます。それらを開いて中身を全選択し、左側の本来の「ブックマークツールバー」「他のブックマーク」へドラッグ＆ドロップで移動してください。</li>
+          <li><strong>空になった仮フォルダを削除する・並び順を整える：</strong>中身を移し終えて空になった「ブックマークツールバー」「他のブックマーク」の仮フォルダを削除し、必要に応じてフォルダやブックマークをドラッグして元の並び順に整えます。</li>
+        </ol>
+
+        <div class="notice-box">
+          <strong>ご利用上の注意：</strong>
+          <ul>
+            <li>アクセス集中やBot対策、回線状況により、実際は表示できるページが「接続エラー／タイムアウト」と判定されることがあります。削除前にリンクをクリックして確認することをおすすめします。</li>
+            <li>ブラウザのセキュリティ制限（CORS）により、サイト全体は生きていて個別ページだけがない「404 Not Found」までは自動判別できません。</li>
+          </ul>
+        </div>
+      `
+    }
+  };
+
+  let currentLang = localStorage.getItem('bookmarkCheckerLang') || 'en';
+  if (!I18N[currentLang]) currentLang = 'en';
+
+  let rawHtmlText = '';
+  let items = [];
+  let isRunning = false;
+  let lastProgressState = { type: 'init', done: 0, total: 0, dup: 0 };
+
+  const langEnBtn = document.getElementById('langEnBtn');
+  const langJaBtn = document.getElementById('langJaBtn');
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const appendTimestamp = document.getElementById('appendTimestamp');
+  const searchInput = document.getElementById('searchInput');
+  const statusFilter = document.getElementById('statusFilter');
+  const clearSearchBtn = document.getElementById('clearSearchBtn');
+  const filterCountText = document.getElementById('filterCountText');
+
+  const selectErrBtn = document.getElementById('selectErrBtn');
+  const selectDupBtn = document.getElementById('selectDupBtn');
+  const clearSelBtn = document.getElementById('clearSelBtn');
+  const exportDeletedHtmlBtn = document.getElementById('exportDeletedHtmlBtn');
+  const exportDeletedCsvBtn = document.getElementById('exportDeletedCsvBtn');
+  const exportCleanedBtn = document.getElementById('exportCleanedBtn');
+  const progressText = document.getElementById('progressText');
+  const resultTable = document.getElementById('resultTable');
+  const resultBody = document.getElementById('resultBody');
+
+  const statTotal = document.getElementById('statTotal');
+  const statDup = document.getElementById('statDup');
+  const statErr = document.getElementById('statErr');
+  const statDel = document.getElementById('statDel');
+
+  function t() {
+    return I18N[currentLang];
+  }
+
+  function getItemStatusLabel(item) {
+    const dict = t();
+    if (!item.checkedStatus) {
+      return item.isDup ? dict.statusDup : dict.statusUnchecked;
+    }
+    if (item.isError) {
+      const base = item.errorType === 'timeout' ? dict.statusTimeout : dict.statusConnErr;
+      return item.isDup ? base + dict.statusDupSuffix : base;
+    }
+    return item.isDup ? dict.statusDupOk : dict.statusOk;
+  }
+
+  function renderProgress() {
+    const dict = t();
+    if (lastProgressState.type === 'init') {
+      progressText.textContent = dict.progressInit;
+    } else if (lastProgressState.type === 'loaded') {
+      progressText.textContent = dict.progressLoaded(lastProgressState.total, lastProgressState.dup);
+    } else if (lastProgressState.type === 'checking') {
+      progressText.textContent = dict.progressChecking(lastProgressState.done, lastProgressState.total);
+    } else if (lastProgressState.type === 'done') {
+      progressText.textContent = dict.progressDone(lastProgressState.done);
+    }
+  }
+
+  function applyLanguage(lang) {
+    currentLang = lang;
+    localStorage.setItem('bookmarkCheckerLang', lang);
+    document.documentElement.lang = lang;
+
+    langEnBtn.classList.toggle('active', lang === 'en');
+    langJaBtn.classList.toggle('active', lang === 'ja');
+
+    const dict = t();
+    document.title = dict.pageTitle;
+    document.getElementById('titleText').textContent = dict.pageTitle;
+    document.getElementById('leadText').innerHTML = dict.leadHtml;
+    document.getElementById('dropzoneHint').innerHTML = dict.dropzoneHtml;
+
+    startBtn.textContent = dict.startBtn;
+    stopBtn.textContent = dict.stopBtn;
+    document.getElementById('timestampLabel').textContent = dict.timestampLabel;
+
+    searchInput.placeholder = dict.searchPlaceholder;
+    document.getElementById('optIssues').textContent = dict.optIssues;
+    document.getElementById('optAll').textContent = dict.optAll;
+    document.getElementById('optError').textContent = dict.optError;
+    document.getElementById('optDup').textContent = dict.optDup;
+    document.getElementById('optSelected').textContent = dict.optSelected;
+    clearSearchBtn.textContent = dict.clearSearchBtn;
+
+    selectErrBtn.textContent = dict.selectErrBtn;
+    selectDupBtn.textContent = dict.selectDupBtn;
+    clearSelBtn.textContent = dict.clearSelBtn;
+
+    document.getElementById('lblTotal').textContent = dict.lblTotal;
+    document.getElementById('lblDup').textContent = dict.lblDup;
+    document.getElementById('lblErr').textContent = dict.lblErr;
+    document.getElementById('lblDel').textContent = dict.lblDel;
+
+    document.getElementById('thDelete').textContent = dict.thDelete;
+    document.getElementById('thStatus').textContent = dict.thStatus;
+    document.getElementById('thTitle').textContent = dict.thTitle;
+    document.getElementById('thUrl').textContent = dict.thUrl;
+
+    document.getElementById('guideSummary').textContent = dict.guideSummary;
+    document.getElementById('guideBody').innerHTML = dict.guideHtml;
+
+    updateStats();
+    renderProgress();
+    renderTable();
+  }
+
+  langEnBtn.addEventListener('click', () => applyLanguage('en'));
+  langJaBtn.addEventListener('click', () => applyLanguage('ja'));
+
+  function formatTimestamp(date = new Date()) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const yyyy = date.getFullYear();
+    const MM = pad(date.getMonth() + 1);
+    const dd = pad(date.getDate());
+    const HH = pad(date.getHours());
+    const mm = pad(date.getMinutes());
+    const ss = pad(date.getSeconds());
+    return `${yyyy}${MM}${dd}_${HH}${mm}${ss}`;
+  }
+
+  function buildFilename(baseName, ext) {
+    const suffix = appendTimestamp.checked ? `_${formatTimestamp()}` : '';
+    return `${baseName}${suffix}.${ext}`;
+  }
+
+  function normalizeUrl(url) {
+    try {
+      const u = new URL(url);
+      u.hash = '';
+      let str = u.toString();
+      if (str.endsWith('/') && u.pathname !== '/') str = str.slice(0, -1);
+      return str;
+    } catch {
+      return url.trim();
+    }
+  }
+
+  function loadBookmarkFile(file) {
+    if (!file || isRunning) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      rawHtmlText = ev.target.result;
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(rawHtmlText, 'text/html');
+      const links = Array.from(doc.querySelectorAll('a'));
+
+      const seen = new Set();
+      items = [];
+      let dupCount = 0;
+
+      links.forEach((a, idx) => {
+        const url = a.getAttribute('href') || '';
+        if (!url.startsWith('http://') && !url.startsWith('https://')) return;
+        const norm = normalizeUrl(url);
+        const isDup = seen.has(norm);
+        if (isDup) dupCount++;
+        seen.add(norm);
+
+        items.push({
+          id: idx,
+          title: a.textContent.trim() || '',
+          url: url,
+          isDup: isDup,
+          isError: false,
+          errorType: null,
+          checkedStatus: false,
+          checked: false
+        });
+      });
+
+      renderTable();
+      updateStats();
+      resultTable.style.display = 'table';
+      startBtn.disabled = items.length === 0;
+      searchInput.disabled = false;
+      statusFilter.disabled = false;
+      clearSearchBtn.disabled = false;
+      selectErrBtn.disabled = false;
+      selectDupBtn.disabled = false;
+      clearSelBtn.disabled = false;
+      exportDeletedHtmlBtn.disabled = false;
+      exportDeletedCsvBtn.disabled = false;
+      exportCleanedBtn.disabled = false;
+
+      lastProgressState = { type: 'loaded', total: items.length, dup: dupCount, done: 0 };
+      renderProgress();
+    };
+    reader.readAsText(file);
+  }
+
+  fileInput.addEventListener('change', (e) => {
+    if (e.target.files[0]) loadBookmarkFile(e.target.files[0]);
+  });
+
+  ['dragenter', 'dragover'].forEach(evtName => {
+    dropzone.addEventListener(evtName, (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach(evtName => {
+    dropzone.addEventListener(evtName, (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+    });
+  });
+  dropzone.addEventListener('drop', (e) => {
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      fileInput.files = e.dataTransfer.files;
+      loadBookmarkFile(file);
+    }
+  });
+
+  function updateStats() {
+    const dict = t();
+    const dupCount = items.filter(i => i.isDup).length;
+    const errCount = items.filter(i => i.isError).length;
+    const delCount = items.filter(i => i.checked).length;
+
+    statTotal.textContent = items.length;
+    statDup.textContent = dupCount;
+    statErr.textContent = errCount;
+    statDel.textContent = delCount;
+
+    exportDeletedHtmlBtn.textContent = dict.exportDeletedHtml(delCount);
+    exportDeletedCsvBtn.textContent = dict.exportDeletedCsv(delCount);
+    exportCleanedBtn.textContent = dict.exportCleaned(delCount);
+  }
+
+  function matchesFilter(item) {
+    const mode = statusFilter.value;
+    if (mode === 'issues' && !(item.isDup || item.isError)) return false;
+    if (mode === 'error' && !item.isError) return false;
+    if (mode === 'dup' && !item.isDup) return false;
+    if (mode === 'selected' && !item.checked) return false;
+
+    const query = searchInput.value.trim().toLowerCase();
+    if (query) {
+      const displayTitle = item.title || t().untitled;
+      const inTitle = displayTitle.toLowerCase().includes(query);
+      const inUrl = item.url.toLowerCase().includes(query);
+      if (!inTitle && !inUrl) return false;
+    }
+    return true;
+  }
+
+  function renderTable() {
+    const dict = t();
+    resultBody.innerHTML = '';
+    let visibleCount = 0;
+
+    items.forEach((item, index) => {
+      if (!matchesFilter(item)) return;
+      visibleCount++;
+
+      const tr = document.createElement('tr');
+      if (item.checked) tr.classList.add('marked-delete');
+
+      let badgeClass = 'badge-ok';
+      if (item.isError) badgeClass = 'badge-err';
+      else if (item.isDup) badgeClass = 'badge-dup';
+
+      const displayTitle = item.title || dict.untitled;
+
+      tr.innerHTML = `
+        <td style="text-align:center;">
+          <input type="checkbox" data-idx="${index}" ${item.checked ? 'checked' : ''}>
+        </td>
+        <td class="${badgeClass}">${escapeHtml(getItemStatusLabel(item))}</td>
+        <td>${escapeHtml(displayTitle)}</td>
+        <td><a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${escapeHtml(item.url)}</a></td>
+      `;
+      resultBody.appendChild(tr);
+    });
+
+    filterCountText.textContent = dict.showing(visibleCount, items.length);
+
+    if (items.length > 0 && visibleCount === 0) {
+      const emptyTr = document.createElement('tr');
+      emptyTr.innerHTML = `<td colspan="4" class="empty-row">${escapeHtml(dict.emptyRow)}</td>`;
+      resultBody.appendChild(emptyTr);
+    }
+  }
+
+  resultBody.addEventListener('change', (e) => {
+    if (e.target.type === 'checkbox') {
+      const idx = Number(e.target.dataset.idx);
+      items[idx].checked = e.target.checked;
+      e.target.closest('tr').classList.toggle('marked-delete', e.target.checked);
+      updateStats();
+      if (statusFilter.value === 'selected') renderTable();
+    }
+  });
+
+  searchInput.addEventListener('input', renderTable);
+  statusFilter.addEventListener('change', renderTable);
+  clearSearchBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    statusFilter.value = 'issues';
+    renderTable();
+  });
+
+  selectErrBtn.addEventListener('click', () => {
+    items.forEach(it => { if (it.isError) it.checked = true; });
+    renderTable();
+    updateStats();
+  });
+
+  selectDupBtn.addEventListener('click', () => {
+    items.forEach(it => { if (it.isDup) it.checked = true; });
+    renderTable();
+    updateStats();
+  });
+
+  clearSelBtn.addEventListener('click', () => {
+    items.forEach(it => it.checked = false);
+    renderTable();
+    updateStats();
+  });
+
+  async function checkUrl(url) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: controller.signal });
+      clearTimeout(timer);
+      return { ok: true, errorType: null };
+    } catch (err) {
+      clearTimeout(timer);
+      return { ok: false, errorType: err.name === 'AbortError' ? 'timeout' : 'error' };
+    }
+  }
+
+  startBtn.addEventListener('click', async () => {
+    isRunning = true;
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+
+    let done = 0;
+    let index = 0;
+    const concurrency = 8;
+
+    async function worker() {
+      while (isRunning && index < items.length) {
+        const current = items[index++];
+        const res = await checkUrl(current.url);
+        done++;
+        current.checkedStatus = true;
+        if (!res.ok) {
+          current.isError = true;
+          current.errorType = res.errorType;
+        } else {
+          current.isError = false;
+          current.errorType = null;
+        }
+        updateStats();
+        lastProgressState = { type: 'checking', done, total: items.length, dup: 0 };
+        renderProgress();
+        if (done % 15 === 0) renderTable();
+      }
+    }
+
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    isRunning = false;
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    renderTable();
+    updateStats();
+    lastProgressState = { type: 'done', done, total: items.length, dup: 0 };
+    renderProgress();
+  });
+
+  stopBtn.addEventListener('click', () => {
+    isRunning = false;
+    stopBtn.disabled = true;
+  });
+
+  function downloadFile(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  exportDeletedHtmlBtn.addEventListener('click', () => {
+    const dict = t();
+    const deletedItems = items.filter(it => it.checked);
+    if (deletedItems.length === 0) {
+      alert(dict.alertNoSelection);
+      return;
+    }
+    const htmlRows = deletedItems.map(it => {
+      const displayTitle = it.title || dict.untitled;
+      return `    <DT><A HREF="${escapeHtml(it.url)}">${escapeHtml(displayTitle)}</A> — ${escapeHtml(getItemStatusLabel(it))}`;
+    }).join('\n');
+
+    const deletedHtml = [
+      '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
+      '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
+      `<TITLE>${escapeHtml(dict.deletedDocTitle)}</TITLE>`,
+      `<H1>${escapeHtml(dict.deletedDocTitle)}</H1>`,
+      '<DL><p>',
+      htmlRows,
+      '</DL><p>'
+    ].join('\n');
+
+    downloadFile(deletedHtml, buildFilename('deleted_bookmarks', 'html'), 'text/html;charset=utf-8');
+  });
+
+  exportDeletedCsvBtn.addEventListener('click', () => {
+    const dict = t();
+    const deletedItems = items.filter(it => it.checked);
+    if (deletedItems.length === 0) {
+      alert(dict.alertNoSelection);
+      return;
+    }
+    const escapeCsv = (val) => `"${String(val).replace(/"/g, '""')}"`;
+    const header = dict.csvHeaders.map(escapeCsv).join(',');
+    const rows = deletedItems.map(it => {
+      const displayTitle = it.title || dict.untitled;
+      return [getItemStatusLabel(it), displayTitle, it.url].map(escapeCsv).join(',');
+    });
+    const csvContent = '\uFEFF' + [header, ...rows].join('\r\n');
+
+    downloadFile(csvContent, buildFilename('deleted_bookmarks', 'csv'), 'text/csv;charset=utf-8');
+  });
+
+  exportCleanedBtn.addEventListener('click', () => {
+    const deleteIds = new Set(items.filter(it => it.checked).map(it => it.id));
+    const lines = rawHtmlText.split(/\r?\n/);
+    let linkCounter = -1;
+    const filteredLines = lines.filter(line => {
+      if (/<A\s+HREF=/i.test(line)) {
+        linkCounter++;
+        if (deleteIds.has(linkCounter)) return false;
+      }
+      return true;
+    });
+
+    downloadFile(filteredLines.join('\n'), buildFilename('bookmarks_cleaned', 'html'), 'text/html;charset=utf-8');
+  });
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  // Initialize default language (English primary)
+  applyLanguage(currentLang);
+</script>
+</body>
+</html>
